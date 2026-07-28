@@ -577,7 +577,22 @@ struct alignas(sizeof(T) * vec_size) aligned_vector {
 #define HIP_KERNEL_ASSERT(...) assert(__VA_ARGS__)
 
 // WARP related definitions and functions
-constexpr int GPU_WARP_SIZE = warpSize;
+//
+// `warpSize` is not foldable to a compile-time constant by this HIP clang,
+// on either the device or the host compilation pass (needed here since
+// GPU_WARP_SIZE is used as a default argument in __device__ functions
+// below) -- its host-visible form is a class type with a non-constexpr
+// `operator int()`. On the device pass, derive the real value from
+// __AMDGCN_CUMODE__ instead: 0 means WGP mode (RDNA, wave32), 1 means CU
+// mode (CDNA/GCN, wave64). The host-pass value is never used for actual
+// kernel execution -- it only needs to exist so this dual-compiled header
+// parses on the host pass too -- so a fixed placeholder is fine there;
+// genuinely dynamic runtime code already uses GPU_WARP_SIZE_HOST below.
+#if defined(__HIP_DEVICE_COMPILE__) && defined(__AMDGCN_CUMODE__)
+constexpr int GPU_WARP_SIZE = __AMDGCN_CUMODE__ ? 64 : 32;
+#else
+constexpr int GPU_WARP_SIZE = 32;
+#endif
 inline int GPU_WARP_SIZE_HOST = warpSizeDynamic();
 
 template <typename T>
